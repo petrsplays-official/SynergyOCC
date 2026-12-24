@@ -1,0 +1,110 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synergy OCC – terminál</title><link rel="stylesheet" href="styles.css">
+<style>#top{display:flex;gap:14px;flex-wrap:wrap;background:#000;padding:5px 10px;font-weight:700}
+#main{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px;padding:8px}#stops{max-height:65vh;overflow:auto}
+#stops div{padding:5px}#stops .on{background:#ffc400;color:#000;font-weight:700}
+#next{font-size:28px;font-weight:800}#delay{font-size:40px;font-weight:800}
+#rot{display:none;position:fixed;inset:0;background:#000;z-index:9;place-content:center;text-align:center;padding:20px}
+@media(orientation:portrait){body:not(.force) #rot{display:grid}}</style>
+<body><div id="rot"><h2>Otoč zařízení na šířku</h2><button id="force">Vynutit náhled</button></div>
+<div id="top"><span id="clock"></span><span id="who">Nepřihlášen</span><span id="run"></span><span id="net">Připojuji…</span></div>
+<div id="login" class="box" style="margin:8px"><div class="row"><input id="id" placeholder="ID řidiče"><input id="pin" type="password" inputmode="numeric" placeholder="PIN"><button id="in">Přihlásit</button><a href="dashboard.html">Dispečink a administrace</a></div></div>
+<div id="setup" class="box" style="margin:8px" hidden><div class="row"><select id="game"></select><select id="line"></select><select id="dep"></select><button id="go">Zahájit směnu</button><button class="alt out">Odhlásit</button></div></div>
+<div id="main" hidden>
+<div class="box" id="stops"></div>
+<div><div class="box"><div id="panel"></div><div id="next"></div><div id="times"></div><div id="delay"></div></div>
+<div class="row"><button class="alt" id="prev">◀ Předchozí</button><button id="nxt">Další ▶</button><button class="alt" id="say">Hlášení</button><button class="alt" id="door"></button><button class="bad" id="end">Ukončit směnu</button><button class="alt out">Odhlásit</button></div>
+<div class="box" id="msgs">Žádné zprávy z dispečinku.</div></div>
+<div class="box"><b>Odbavení</b><div class="row"><select id="type"><option value="single">Jednorázová</option><option value="km">Podle km</option></select><select id="to"></select><select id="disc"></select></div><div id="prev_t"></div><div class="row"><button id="sell">Prodat jízdenku</button></div></div>
+</div>
+<script type="module">
+import * as F from "./firebase-init.js";
+const {$,esc}=F,{auth,db}=F.start("terminal");
+let me,S,line,cfg={},unsub,msgUn,fare;
+const d=(...p)=>F.doc(db,...p),c=(...p)=>F.collection(db,...p);
+const fail=e=>alert("Chyba: "+(e.code||e.message));
+$("#force").onclick=()=>document.body.classList.add("force");
+const net=()=>$("#net").textContent=navigator.onLine?"Firebase online":"Offline";
+addEventListener("online",net);addEventListener("offline",net);
+$("#in").onclick=async()=>{try{
+ const id=$("#id").value.trim(),pinHash=await F.hash(id,$("#pin").value);
+ const u=(await F.signInAnonymously(auth)).user;
+ await F.setDoc(d("sessions",u.uid),{memberId:id,pinHash});
+ $("#pin").value="";await boot();
+}catch(e){alert("Přihlášení selhalo. Zkontroluj ID, PIN a stav účtu. ("+e.code+")")}};
+async function boot(){
+ const s=await F.getDoc(d("sessions",auth.currentUser.uid));if(!s.exists())return;
+ const id=s.data().memberId;me={id,...(await F.getDoc(d("members",id))).data()};
+ $("#who").textContent=me.id+" "+me.name;net();$("#login").hidden=true;
+ cfg=(await F.getDoc(d("settings","tickets"))).data()||{};
+ $("#disc").innerHTML='<option value="">Bez slevy</option>'+Object.entries(cfg.discounts||{}).filter(x=>x[1].on).map(([k])=>`<option>${esc(k)}</option>`).join("");
+ msgUn=F.onSnapshot(F.query(c("messages"),F.where("to","in",["all",me.id])),q=>{
+  const l=q.docs.map(x=>x.data()).sort((a,b)=>b.at-a.at).slice(0,3);
+  $("#msgs").innerHTML=l.map(m=>`<div><b>Dispečink ${new Date(m.at).toLocaleTimeString("cs")}</b> ${esc(m.text)}</div>`).join("")||"Žádné zprávy z dispečinku.";
+  if(l[0]&&Date.now()-l[0].at<20000)navigator.vibrate?.(300);
+ },fail);
+ const a=await F.getDoc(d("active",me.id));
+ if(a.exists())await open(a.data());else await setup();
+}
+async function setup(){
+ $("#setup").hidden=false;$("#main").hidden=true;$("#run").textContent="";
+ const g=await F.getDocs(c("games"));$("#game").innerHTML=g.docs.map(x=>`<option value="${x.id}">${esc(x.data().name)}</option>`).join("");
+ await lines();
+}
+let list=[];
+async function lines(){const g=$("#game").value;list=g?(await F.getDocs(c("games",g,"lines"))).docs.map(x=>({id:x.id,...x.data()})):[];
+ $("#line").innerHTML=list.map(l=>`<option value="${l.id}">Linka ${esc(l.number)}</option>`).join("");deps()}
+function deps(){const l=list.find(x=>x.id===$("#line").value);$("#dep").innerHTML=(l?.departures||[]).map((t,i)=>`<option value="${esc(t)}">Spoj ${i+1}, ${esc(t)}</option>`).join("")}
+$("#game").onchange=lines;$("#line").onchange=deps;
+const log=text=>F.addDoc(c("logs"),{memberId:me.id,text,at:Date.now()}).catch(fail);
+const save=()=>F.setDoc(d("active",me.id),S).catch(fail);
+$("#go").onclick=async()=>{if(!$("#dep").value)return alert("Vyber hru, linku a spoj.");
+ const s={gameId:$("#game").value,game:$("#game").selectedOptions[0].text,lineId:$("#line").value,dep:$("#dep").value,idx:0,doors:false,start:Date.now()};
+ S=s;await save();await log("Zahájena směna "+s.dep);await open(s)};
+async function open(s){
+ S=s;const x=await F.getDoc(d("games",s.gameId,"lines",s.lineId));
+ if(!x.exists()){await F.deleteDoc(d("active",me.id));return setup()}
+ line=x.data();$("#setup").hidden=true;$("#main").hidden=false;draw();
+}
+const mins=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+const hm=m=>String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+function draw(){
+ const st=line.stops,i=S.idx,last=st.at(-1);
+ $("#run").textContent=`${S.game} | linka ${line.number} | spoj ${S.dep}`;
+ $("#stops").innerHTML=st.map((p,k)=>`<div class="${k===i?"on":""}">${hm(mins(S.dep)+p.min)} ${esc(p.name)}</div>`).join("");
+ $("#stops .on").scrollIntoView({block:"nearest"});
+ $("#panel").textContent=`Panel: ${line.number} → ${last.name}`;
+ $("#next").textContent=st[i].name;
+ $("#door").textContent=S.doors?"Zavřít dveře":"Otevřít dveře";
+ $("#to").innerHTML=st.slice(i+1).map((p,k)=>`<option value="${i+1+k}">${esc(p.name)}</option>`).join("");
+ preview();tick();
+}
+function tick(){
+ const n=new Date();$("#clock").textContent=n.toLocaleString("cs");
+ if(!line||$("#main").hidden)return;
+ const plan=mins(S.dep)+line.stops[S.idx].min;
+ let diff=n.getHours()*60+n.getMinutes()+n.getSeconds()/60-plan;diff=((diff+2160)%1440)-720;
+ const a=Math.abs(diff),txt=Math.floor(a)+":"+String(Math.floor(a%1*60)).padStart(2,"0");
+ $("#times").textContent=`Plán ${hm(plan)} | teď ${n.toLocaleTimeString("cs")} | další: ${line.stops[S.idx+1]?.name||"konečná"} | cíl: ${line.stops.at(-1).name}`;
+ $("#delay").textContent=diff>1?"Zpoždění +"+txt:diff<-1?"Náskok −"+txt:"Včas";
+ $("#delay").style.color=diff>1?"#ff5252":diff<-1?"#ff9800":"#4caf50";
+}
+setInterval(tick,1000);
+function move(k){S.idx=Math.max(0,Math.min(line.stops.length-1,S.idx+k));S.doors=false;save();draw();log("Zastávka "+line.stops[S.idx].name)}
+$("#prev").onclick=()=>move(-1);$("#nxt").onclick=()=>move(1);
+$("#door").onclick=()=>{S.doors=!S.doors;save();draw()};
+$("#say").onclick=()=>{const n=line.stops[S.idx+1];const u=new SpeechSynthesisUtterance(`Zastávka ${line.stops[S.idx].name}. ${n?"Příští zastávka "+n.name:"Konečná zastávka, prosíme vystupte"}.`);u.lang="cs-CZ";speechSynthesis.cancel();speechSynthesis.speak(u)};
+function preview(){
+ const km=$("#type").value==="km",a=line.stops[S.idx],b=line.stops[+$("#to").value];$("#to").hidden=!km;
+ let p=km?Math.max(0,(b?.km??a.km)-a.km)*(cfg.km||0):(cfg.single||0);
+ const k=$("#disc").value,z=cfg.discounts?.[k];if(z)p=z.type==="%"?p*(1-z.v/100):p-z.v;
+ p=Math.max(0,Math.round(p));
+ fare={price:p,label:(km?`${a.name} – ${b?.name||a.name}`:"Jednorázová")+(k?`, sleva ${k}`:"")};
+ $("#prev_t").innerHTML=F.ticketHTML(cfg,fare);
+}
+["type","to","disc"].forEach(i=>$("#"+i).onchange=preview);
+$("#sell").onclick=async()=>{if($("#type").value==="km"&&!$("#to").value)return alert("Jsi na konečné.");
+ try{await F.addDoc(c("tickets"),{...fare,memberId:me.id,lineId:S.lineId,at:Date.now()});alert("Prodáno za "+fare.price+" Kč")}catch(e){fail(e)}};
+$("#end").onclick=async()=>{if(!confirm("Ukončit směnu?"))return;await log("Ukončena směna "+S.dep);await F.deleteDoc(d("active",me.id));line=null;setup()};
+document.querySelectorAll(".out").forEach(b=>b.onclick=async()=>{msgUn?.();await F.deleteDoc(d("sessions",auth.currentUser.uid));await F.signOut(auth);location.reload()});
+auth.authStateReady().then(()=>auth.currentUser?boot():$("#net").textContent="Připraveno").catch(fail);
+</script></body></html>
