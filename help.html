@@ -1,29 +1,57 @@
-<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synergy OCC – manuál</title><link rel="stylesheet" href="styles.css"><style>body{padding:12px;max-width:760px;margin:auto}pre{overflow:auto}</style>
-<body><h1>Manuál Synergy OCC</h1><a href="index.html">Terminál</a> <a href="dashboard.html">Dispečink</a>
-<h2>Terminál</h2><p>Otoč mobil na šířku, zadej ID a PIN, vyber hru, linku a spoj. Tlačítky posouváš zastávky; Hlášení přečte zastávku hlasem zařízení. Červená znamená zpoždění, oranžová náskok, zelená odchylku do 1 minuty. Poloha směny se ukládá a po obnovení stránky pokračuje. U jízdenky vyber typ, případně cíl a slevu, a stiskni Prodat.</p>
-<h2>Role</h2><p>FOUNDER (petrsplays@gmail.com) spravuje vše. Collaborator upravuje hry, linky a posílá zprávy; nemaže hry a nemění členy, jízdenky ani účty. Odebrání ruší práva, samotný účet smaž ve Firebase Console.</p>
-<h2>Hry a mapy</h2><p>Přidej hru, pak linku. Zastávky piš jako Název;minuta;km, km narůstají od výchozí zastávky. PNG nebo PDF (první strana) se zmenší a uloží k lince; text z PDF vždy ručně zkontroluj. Interval (např. 10 minut od 05:00 do 22:00) přepíše seznam odjezdů; potom ulož linku.</p>
-<h2>Jízdenky a členové</h2><p>Nastav texty, barvu, logo, pozadí, ceny a slevy 6-15, 15-26, 65+ (v % nebo Kč) a ulož. Člen má ID, jméno a PIN o 6–12 číslicích. Zapomenutý PIN nelze zjistit, FOUNDER nastaví nový.</p>
-<h2>Data ve Firestore</h2><pre>members/{id}        name, pinHash, active
-sessions/{uid}      memberId, pinHash
-collaborators/{uid} email
-games/{id}          name, desc
-  lines/{id}        number, stops[name,min,km], departures[], map
-settings/tickets    company, header, footer, color, logo, bg, km, single, discounts
-active/{memberId}   gameId, game, lineId, dep, idx, doors, start
-messages/{id}       to, text, at
-tickets/{id}        memberId, lineId, label, price, at
-logs/{id}           memberId, text, at</pre>
-<h2>Bezpečnost</h2><p>Na statickém hostingu není server, který by omezil hádání PINu. Hash je SHA-256 z ID a PINu a členy nelze veřejně číst, ale krátký PIN jde přesto zkoušet. Používej dlouhé PINy, nepoužívej je jinde a při zneužití člena zablokuj. Obrázky se ukládají jako komprimované Base64 do Firestore, protože Storage vyžaduje placený tarif Blaze.</p>
-<h2>Nasazení</h2><ol>
-<li>Firebase Console, projekt synergyocc: zapni Authentication (Email/Password a Anonymous) a Firestore.</li>
-<li>Jako první vytvoř v Authentication → Users účet petrsplays@gmail.com. Udělej to dřív, než web zveřejníš.</li>
-<li>Do firebase-init.js vlož konfiguraci webové aplikace.</li>
-<li>Pravidla vlož v konzoli do Firestore → Rules a publikuj. Přes CLI: <pre>npm i -g firebase-tools
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synergy OCC – nápověda</title>
+<style>
+body{margin:0 auto;max-width:720px;padding:14px;background:#0a1420;color:#eef4fa;font:17px/1.5 "Barlow Condensed","Arial Narrow",sans-serif}
+h1,h2{color:#ffb000}a{color:#9cc8ff}pre{background:#132337;padding:10px;overflow:auto}
+</style>
+</head>
+<body>
+<h1>Nápověda Synergy OCC</h1>
+<p><a href="index.html">Terminál</a> <a href="dashboard.html">Dispečink</a></p>
+<h2>Terminál řidiče</h2>
+<p>Otočte mobil na šířku (na PC lze náhled vynutit tlačítkem). Zadejte ID, PIN a číslo vozu. Vyberte hru, linku a spoj. „Odjezd ze zastávky“ posune linku dál a zaznamená zpoždění (+) nebo náskok (−). K dispozici je hlasové hlášení, režim jízdy, mapa, zprávy dispečinku a prodej jízdenek. Na konci směny se odhlaste.</p>
+<h2>Přihlášení do dispečinku</h2>
+<p>Používá se Google účet. FOUNDER (petrsplays@gmail.com) má všechna práva včetně Members a Collaborators. Collaborator má jen přidělené oblasti (hry, jízdenky), může posílat zprávy a vidí směny. Ostatní účty jsou odhlášeny.</p>
+<h2>Linky, mapy a intervaly</h2>
+<p>Vytvořte hru, pak linku. Zastávky pište ve tvaru <code>název;minuty;km</code>. Každý směr zadejte jako samostatnou linku. Z PNG se uloží jen náhled mapy, zastávky opíšete ručně. Z PDF se načte první strana a její text lze vložit jako zastávky (zkontrolujte minuty a km). Pro intervaly zadejte první a poslední odjezd a interval, například 10 minut, klikněte na „Vygenerovat spoje“ a uložte. Seznam odjezdů se přepíše.</p>
+<h2>Jízdenky</h2>
+<p>Nastavte záhlaví, zápatí, barvy, zarovnání, logo, vodoznak, cenu za km, jednorázové jízdné a slevy 6–15, 15–26 a 65+ v procentech nebo Kč.</p>
+<h2>Members</h2>
+<p>Jen FOUNDER. ID tvoří písmena, číslice, pomlčka nebo podtržítko. PIN má aspoň 6 číslic. PIN je vidět pouze FOUNDERovi.</p>
+<h2>Databáze Firestore</h2>
+<pre>games/{id}: name
+lines/{id}: game, line, stops[{n,off,km}], deps[]
+maps/{lineId}: img
+settings/tariff: vzhled, ceny, slevy
+members/{SHA-256 "ID:PIN"}: name, id, pin
+sessions/{uid}: key
+collaborators/{email}: games, tariff
+messages/{id}: text, ts
+shifts/{memberId}: stav směny
+tickets/{id}: linka, úsek, sleva, cena, řidič, ts</pre>
+<h2>Nasazení</h2>
+<ol>
+<li>Ve Firebase Console vytvořte projekt, webovou aplikaci a Firestore. Konfiguraci vložte do index.html i dashboard.html.</li>
+<li>Authentication → Sign-in method: zapněte Google a Anonymous.</li>
+<li>Authentication → Settings → Authorized domains: přidejte <code>uzivatel.github.io</code>.</li>
+<li>Pravidla nahrajte přes CLI (soubor firestore.rules je ve složce):</li>
+</ol>
+<pre>npm i -g firebase-tools
 firebase login
-firebase init firestore
-firebase deploy --only firestore:rules --project synergyocc</pre>Při init nepřepisuj soubor firestore.rules. storage.rules je potřeba jen s Blaze.</li>
-<li>Nahraj soubory do kořene GitHub repozitáře, zapni Settings → Pages → Deploy from a branch → main / root.</li>
-<li>Přidej uzivatel.github.io do Authentication → Settings → Authorized domains.</li>
-<li>Přihlas se do dispečinku, založ hru, linku, jízdenky a člena.</li></ol>
-<h2>Problémy</h2><p>permission-denied: nejsou publikovaná pravidla, špatný PIN nebo blokovaný účet. operation-not-allowed nebo admin-restricted-operation: není zapnutá metoda přihlášení. unauthorized-domain: chybí doména. Prázdná stránka: otevírej přes GitHub Pages nebo lokální server, ne jako soubor z disku.</p></body></html>
+echo '{"firestore":{"rules":"firestore.rules"}}' &gt; firebase.json
+firebase deploy --only firestore:rules --project ID_PROJEKTU</pre>
+<p>Soubory nahrajte na GitHub a v Settings → Pages zvolte větev main:</p>
+<pre>git init
+git add index.html dashboard.html help.html
+git commit -m "Synergy OCC"
+git branch -M main
+git remote add origin https://github.com/UZIVATEL/REPO.git
+git push -u origin main</pre>
+<p>Když prohlížeč blokuje přihlašovací okno, povolte vyskakovací okna. Záložní přesměrování nemusí na GitHub Pages fungovat, protože prohlížeče blokují úložiště třetích stran.</p>
+<p>Omezení: kdokoli může PINy zkoušet hádat, proto volte dlouhé PINy a případně zapněte App Check. Cena jízdenky se počítá v prohlížeči.</p>
+</body>
+</html>
