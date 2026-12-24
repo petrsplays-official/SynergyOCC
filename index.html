@@ -1,172 +1,875 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="cs">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Synergy OCC – terminál</title>
-<style>
-*{box-sizing:border-box;margin:0}
-body{background:#0a1420;color:#eef4fa;font:16px "Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
-button,select,input{font:inherit;color:inherit;background:#1d3450;border:1px solid #41648c;border-radius:4px;padding:8px;min-height:42px;min-width:0}
-button{font-weight:700;cursor:pointer}
-.go{background:#177a48}.warn{background:#9c2f2f}
-#app{height:100dvh;display:flex;flex-direction:column;gap:6px;padding:6px max(6px,env(safe-area-inset-right)) 6px max(6px,env(safe-area-inset-left))}
-header{display:flex;gap:12px;align-items:center;background:#000;padding:4px 8px;white-space:nowrap;overflow:auto}
-header b{color:#ffb000;font-size:20px}
-#main{flex:1;min-height:0;display:grid;grid-template-columns:1.1fr 1.3fr 1fr;gap:6px}
-section{background:#132337;padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px}
-.big{font-size:30px;font-weight:700;line-height:1.05}
-#delay{font-size:40px;font-weight:700}
-.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
-#stops div{display:flex;justify-content:space-between;padding:3px 6px}
-#stops .now{background:#ffb000;color:#000;font-weight:700}
-#login{margin:auto;display:grid;gap:8px;width:min(320px,90vw)}
-#rot{display:none;position:fixed;inset:0;background:#0a1420;z-index:9;place-content:center;text-align:center;gap:16px;padding:20px}
-@media(orientation:portrait){#rot{display:grid}.force #rot{display:none}.force #app{position:fixed;width:100vh;height:100vw;left:100vw;top:0;transform-origin:0 0;transform:rotate(90deg)}}
-dialog{background:#132337;color:#fff;border:1px solid #41648c;margin:auto;padding:10px;max-width:95vw;max-height:95vh}
-#ticket{width:260px;padding:10px;text-align:center;background-size:cover;margin:8px auto}
-#ticket img{max-width:120px;max-height:50px}
-@media print{body *{visibility:hidden}#ticket,#ticket *{visibility:visible}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Synergy OCC – Palubní terminál</title>
+  <style>
+    :root {
+      --bezel: #0077d6;
+      --bezel-dark: #004f91;
+      --chassis: #12161b;
+      --screen: #05080c;
+      --panel: #101822;
+      --panel-alt: #182330;
+      --key-blue: #0e63b8;
+      --key-blue-hover: #1478dc;
+      --key-orange: #e67e22;
+      --key-green: #1ea845;
+      --cyan: #2de2e6;
+      --text: #eef4fa;
+      --muted: #8fa3b8;
+      --danger: #e53935;
+      --warn: #f1c40f;
+      --late-hi: #e67e22;
+      --ok: #2ecc71;
+      --border: #253447;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #0a0d12; color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Portrait overlay */
+    #portrait-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at center, #0e2238, #06090e);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; gap: 16px;
+    }
+    #portrait-overlay svg { width: 72px; height: 72px; stroke: var(--cyan); fill: none; stroke-width: 2; }
+    #portrait-overlay h2 { margin: 0; font-size: 1.4rem; }
+    #portrait-overlay p { margin: 0; color: var(--muted); max-width: 340px; }
+    .btn-force {
+      background: var(--bezel); color: #fff; border: none; border-radius: 10px;
+      padding: 12px 20px; font-weight: 700; cursor: pointer; font-size: 0.95rem;
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      body:not(.force-landscape) #portrait-overlay { display: flex; }
+      body:not(.force-landscape) #terminal-shell { display: none; }
+    }
+
+    /* Outer Synergy Blue Bezel */
+    #terminal-shell {
+      width: 100vw; height: 100vh; padding: 8px;
+      background: linear-gradient(160deg, #1b8ef0, var(--bezel) 45%, var(--bezel-dark));
+      display: flex; align-items: stretch; justify-content: stretch;
+    }
+    #terminal-inner {
+      flex: 1; background: var(--chassis); border-radius: 14px;
+      border: 3px solid #082d4d;
+      display: grid;
+      grid-template-columns: 54px 1fr 192px;
+      grid-template-rows: 1fr 34px;
+      gap: 6px; padding: 6px;
+      min-height: 0;
+    }
+
+    /* Left F1-F7 hardware keys */
+    .f-keys {
+      display: flex; flex-direction: column; gap: 4px; grid-row: 1 / 2;
+    }
+    .f-btn {
+      flex: 1; background: #18212b; color: #dbe7f3;
+      border: 1px solid #2b3c4f; border-radius: 6px;
+      font-weight: 800; font-size: 0.78rem; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 2px; line-height: 1.05;
+    }
+    .f-btn span { font-size: 0.56rem; font-weight: 600; color: var(--muted); }
+    .f-btn:active, .f-btn.active { background: var(--bezel); color: #fff; }
+    .f-btn.active span { color: #e2f1ff; }
+
+    /* Center main LCD screen */
+    .lcd {
+      background: var(--screen); border: 2px solid #243344; border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+      position: relative;
+    }
+
+    /* Top Status Bar */
+    .status-bar {
+      height: 36px; background: #0c141d; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; gap: 6px; font-size: 0.76rem; flex-shrink: 0;
+    }
+    .delay-pill {
+      padding: 3px 10px; border-radius: 5px; font-weight: 900; font-family: monospace;
+      font-size: 0.92rem; min-width: 78px; text-align: center;
+      background: #f0f4f8; color: #0b1117;
+    }
+    .delay-early { background: var(--danger); color: #fff; }
+    .delay-ok { background: var(--ok); color: #071b0e; }
+    .delay-warn { background: var(--warn); color: #1a1400; }
+    .delay-late { background: var(--late-hi); color: #fff; }
+
+    .status-group { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #666; }
+    .dot.on { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
+    .dot.err { background: #e53935; }
+    .mini-link {
+      color: var(--cyan); text-decoration: none; font-weight: 700;
+      border: 1px solid #23435e; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem;
+      background: #0d1d2c; cursor: pointer;
+    }
+
+    /* Screens inside LCD */
+    .screen-view { display: none; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+    .screen-view.active { display: flex; }
+
+    /* Boot screen */
+    #view-boot {
+      align-items: center; justify-content: center; gap: 14px; background: #000; padding: 16px;
+    }
+    .boot-logo {
+      font-size: 2.2rem; font-weight: 900; letter-spacing: 3px; color: var(--cyan);
+      text-shadow: 0 0 18px rgba(45, 226, 230, 0.45);
+    }
+    .boot-log {
+      font-family: monospace; font-size: 0.78rem; color: #9ec5df;
+      background: #070d14; border: 1px solid #1d2c3d; padding: 10px 14px;
+      border-radius: 6px; width: 100%; max-width: 440px; line-height: 1.5;
+    }
+
+    /* Login screen (authentic Synergy black + cyan logo + ID/PIN) */
+    #view-login {
+      align-items: center; justify-content: center; background: #000; padding: 12px; gap: 12px;
+    }
+    .login-card {
+      display: flex; align-items: center; gap: 18px;
+      background: #080d12; border: 1px solid #223042; border-radius: 10px;
+      padding: 16px 20px; width: 100%; max-width: 520px;
+    }
+    .login-brand {
+      display: flex; flex-direction: column; align-items: center; min-width: 110px;
+      color: var(--cyan); font-weight: 900; text-align: center;
+    }
+    .login-brand .box {
+      width: 58px; height: 50px; border: 6px solid var(--cyan); border-top: 0;
+      display: flex; align-items: flex-end; justify-content: center; margin-bottom: 6px;
+    }
+    .login-brand .box::after {
+      content: ""; width: 20px; height: 22px; background: var(--cyan);
+    }
+    .login-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .field-row { display: flex; align-items: center; gap: 8px; }
+    .field-row label { width: 42px; font-weight: 800; font-size: 0.9rem; color: #dbe9f6; }
+    .field-input {
+      flex: 1; background: #fff; color: #0b1117; border: 2px solid #3c546e;
+      border-radius: 4px; padding: 6px 8px; font-size: 1.05rem; font-weight: 800;
+      font-family: monospace; letter-spacing: 2px; cursor: pointer;
+    }
+    .field-input.focused { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(45,226,230,.35); }
+    .login-msg { font-size: 0.78rem; color: #ff6b6b; min-height: 18px; }
+    .login-hint { font-size: 0.72rem; color: var(--muted); }
+
+    /* Operating view */
+    .op-top {
+      background: #101926; border-bottom: 1px solid var(--border);
+      padding: 4px 8px; display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; font-size: 0.78rem; flex-shrink: 0;
+    }
+    .op-top select {
+      background: #081018; color: #fff; border: 1px solid #2e435a;
+      border-radius: 4px; padding: 3px 6px; font-size: 0.76rem; max-width: 140px;
+    }
+    .pax-bar { display: flex; gap: 6px; font-family: monospace; font-weight: 800; }
+    .pax-pill { background: #1a2736; padding: 2px 6px; border-radius: 4px; font-size: 0.74rem; }
+
+    .op-body {
+      flex: 1; display: grid; grid-template-columns: 1.08fr 1fr; gap: 6px; padding: 6px;
+      min-height: 0; overflow: hidden;
+    }
+    .pane {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+      display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+    }
+    .pane-hdr {
+      background: #162231; padding: 4px 8px; font-size: 0.72rem; font-weight: 800;
+      color: var(--cyan); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+    }
+    .stop-list { flex: 1; overflow-y: auto; padding: 3px; display: flex; flex-direction: column; gap: 2px; }
+    .stop-item {
+      display: grid; grid-template-columns: 46px 1fr 44px; align-items: center; gap: 4px;
+      padding: 4px 6px; border-radius: 4px; background: #0c131b; font-size: 0.76rem;
+      border-left: 3px solid transparent; cursor: pointer;
+    }
+    .stop-item.past { opacity: 0.45; }
+    .stop-item.current {
+      background: #123458; border-left-color: var(--cyan); font-weight: 800;
+    }
+    .stop-item.next {
+      background: #162a3d; border-left-color: var(--warn);
+    }
+    .stop-time { font-family: monospace; color: #f6e58d; font-weight: 700; }
+    .stop-zone { font-family: monospace; color: var(--muted); text-align: right; font-size: 0.7rem; }
+
+    .ctrl-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 4px;
+      background: #0c131b; border-top: 1px solid var(--border); flex-shrink: 0;
+    }
+    .ctrl-btn {
+      background: #1e3148; color: #eef5fc; border: 1px solid #2e4a69; border-radius: 4px;
+      padding: 6px 2px; font-size: 0.7rem; font-weight: 800; cursor: pointer;
+    }
+    .ctrl-btn:active { background: var(--bezel); }
+    .ctrl-btn.amber { background: #6b4e14; border-color: #a67b1f; }
+    .ctrl-btn.red { background: #641e1e; border-color: #a03333; }
+
+    /* Ticketing / Tariff pane */
+    .tariff-body { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 5px; overflow-y: auto; }
+    .tariff-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+    .t-btn {
+      background: #18293c; color: #fff; border: 1px solid #2c4663; border-radius: 5px;
+      padding: 6px 4px; font-size: 0.72rem; font-weight: 700; cursor: pointer; text-align: center;
+    }
+    .t-btn.active { background: var(--bezel); border-color: var(--cyan); }
+    .pay-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .pay-btn {
+      background: #144d2a; color: #fff; border: 1px solid #278048; border-radius: 5px;
+      padding: 6px 3px; font-size: 0.72rem; font-weight: 800; cursor: pointer;
+    }
+    .pay-btn.card { background: #143d6b; border-color: #2968ab; }
+    .pay-btn.ep { background: #4d2e6b; border-color: #7c4ca8; }
+
+    .ticket-preview {
+      margin-top: auto; background: #fff; color: #111; border-radius: 4px;
+      padding: 6px 8px; font-family: monospace; font-size: 0.68rem; line-height: 1.25;
+      border-top: 4px solid #0077d6; position: relative; overflow: hidden;
+    }
+    .ticket-preview img.logo { max-height: 20px; float: right; }
+    .ticket-preview .t-price { font-size: 1rem; font-weight: 900; }
+
+    /* Messages / Dispatch modal pane */
+    .msg-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+    .msg-card {
+      background: #13202e; border-left: 3px solid var(--cyan); padding: 6px 8px;
+      border-radius: 4px; font-size: 0.76rem;
+    }
+    .msg-card small { color: var(--muted); display: block; margin-top: 2px; }
+
+    /* Right Synergy Keypad */
+    .keypad-col {
+      background: #0d131a; border: 1px solid #233244; border-radius: 8px;
+      padding: 5px; display: flex; flex-direction: column; gap: 5px; grid-row: 1 / 2;
+    }
+    .numpad {
+      flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    }
+    .k-btn {
+      background: var(--key-blue); color: #fff; border: 1px solid #2984de;
+      border-radius: 6px; font-size: 1.15rem; font-weight: 900; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 -2px 0 rgba(0,0,0,0.3);
+    }
+    .k-btn:active { background: var(--key-blue-hover); transform: translateY(1px); }
+    .k-btn.esc { background: var(--key-orange); border-color: #f39c12; font-size: 0.88rem; }
+    .k-btn.ok { background: var(--key-green); border-color: #2ecc71; font-size: 1.35rem; grid-column: span 2; }
+    .k-btn.sub { background: #1e354d; border-color: #345478; font-size: 0.82rem; }
+
+    /* Bottom hardware strip */
+    .bottom-strip {
+      grid-column: 1 / 4; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; background: #0a1017; border-radius: 6px; font-size: 0.7rem; color: var(--muted);
+    }
+    .bottom-strip a { color: var(--cyan); text-decoration: none; font-weight: 700; }
+
+    /* Toast */
+    #toast {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 22, 34, 0.95); color: #fff; border: 1px solid var(--cyan);
+      padding: 6px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 700;
+      display: none; z-index: 50;
+    }
+  </style>
 </head>
 <body>
-<div id="rot"><p class="big">Otočte zařízení na šířku</p><button onclick="document.body.classList.add('force')">Vynutit náhled na šířku</button></div>
-<div id="app">
-<header><b>SYNERGY OCC</b><span id="clock"></span><span id="net">● připojování</span><span id="who">nepřihlášen</span><span id="state"></span><a href="help.html" style="color:#9cc8ff">Nápověda</a><a href="dashboard.html" style="color:#9cc8ff">Admin</a></header>
-<div id="login">
-<input id="mid" placeholder="ID řidiče" autocomplete="off">
-<input id="pin" type="password" inputmode="numeric" placeholder="PIN">
-<input id="veh" placeholder="Číslo vozidla">
-<button class="go" id="bLogin">Přihlásit do služby</button>
-</div>
-<div id="main" hidden>
-<section>
-<select id="game"></select><select id="line"></select><select id="trip"></select>
-<div id="dir"></div><div id="stops"></div>
-</section>
-<section>
-<div>Zastávka</div><div class="big" id="cur">–</div><div>Odjezd <b class="big" id="dep">--:--</b></div>
-<div id="delay">–</div>
-<div>Další: <b id="next">–</b></div>
-<div class="row"><button id="bPrev">Zpět</button><button class="go" id="bGo">Odjezd ze zastávky</button></div>
-<div class="row"><button id="bSay">Hlásit zastávku</button><button id="bMode">Režim: linka</button><button id="bMap">Mapa</button></div>
-<div id="msg" style="color:#ffb000"></div>
-</section>
-<section>
-<select id="to"></select>
-<select id="kind"><option value="km">Podle km</option><option value="single">Jednorázová</option></select>
-<select id="disc"><option value="">Plné jízdné</option><option value="d1">6–15 let</option><option value="d2">15–26 let</option><option value="d3">65+</option></select>
-<div class="big" id="price">0 Kč</div>
-<button class="go" id="bSell">Vystavit jízdenku</button>
-<button class="warn" id="bOut">Odhlásit řidiče</button>
-</section>
-</div>
-</div>
-<dialog id="dlg"><div id="dbody"></div><div class="row"><button onclick="print()">Tisk</button><button onclick="dlg.close()">Zavřít</button></div></dialog>
 
-<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAnalytics,isSupported} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
-import {getAuth,signInAnonymously,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,deleteDoc,addDoc,collection,getDocs,query,where,orderBy,limit,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-// ▼▼ DOPLŇTE SVOU FIREBASE KONFIGURACI ▼▼
-const cfg={apiKey:"DOPLNIT",authDomain:"DOPLNIT.firebaseapp.com",projectId:"DOPLNIT",appId:"DOPLNIT",measurementId:""};
-const app=initializeApp(cfg,"terminal"),auth=getAuth(app),db=getFirestore(app);
-isSupported().then(ok=>ok&&cfg.measurementId&&getAnalytics(app));
+  <!-- Portrait Lock Overlay -->
+  <div id="portrait-overlay">
+    <svg viewBox="0 0 64 64">
+      <rect x="16" y="8" width="32" height="48" rx="4" />
+      <path d="M10 38 A24 24 0 0 0 38 56" />
+      <polyline points="32 50 38 56 32 60" />
+    </svg>
+    <h2>Otočte zařízení na šířku</h2>
+    <p>Palubní terminál Synergy OCC vyžaduje režim na šířku (landscape) pro autentické rozložení SIL a plnou obsluhu kasy.</p>
+    <button class="btn-force" id="btn-force-landscape">Vynutit landscape náhled (PC)</button>
+  </div>
 
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const all=async q=>(await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}));
-const opts=(el,a,f)=>el.innerHTML=a.map((x,i)=>`<option value="${esc(x.id??i)}">${esc(f(x))}</option>`).join("");
-const min=t=>{const[h,m]=t.split(":");return h*60+ +m};
-const hm=m=>String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-let me,lines=[],line,i=0,last=0,mode=0,tariff={},price=0,unsub;
-const modes=["linka","manipulační jízda","přestávka"];
+  <!-- Main Synergy Hardware Shell -->
+  <div id="terminal-shell">
+    <div id="terminal-inner">
+      <!-- Left F1-F7 rail -->
+      <div class="f-keys">
+        <button class="f-btn active" data-tab="op">F1<span>PROVOZ</span></button>
+        <button class="f-btn" data-tab="msg">F2<span>DISPEČ.</span></button>
+        <button class="f-btn" data-tab="msg">F3<span>ZPRÁVY</span></button>
+        <button class="f-btn" id="btn-announce">F4<span>HLÁŠENÍ</span></button>
+        <button class="f-btn" id="btn-saver">F5<span>JAS/NOC</span></button>
+        <button class="f-btn" id="btn-print-jr">F6<span>JŘ</span></button>
+        <button class="f-btn" id="btn-delay-slip">F7<span>ZPOŽD.</span></button>
+      </div>
 
-async function login(){
- try{
-  const id=$("mid").value.trim(),pin=$("pin").value;
-  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(id+":"+pin));
-  const key=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
-  const {user}=await signInAnonymously(auth);
-  const m=await getDoc(doc(db,"members",key));
-  if(!m.exists())throw Error("Neplatné ID nebo PIN.");
-  await setDoc(doc(db,"sessions",user.uid),{key});
-  me=m.data();$("pin").value="";
-  $("who").textContent=`${me.name} | vůz ${$("veh").value||"–"}`;
-  tariff=(await getDoc(doc(db,"settings","tariff"))).data()||{};
-  opts($("game"),await all(collection(db,"games")),g=>g.name);
-  const s=(await getDoc(doc(db,"shifts",me.id))).data();
-  if(s?.game)$("game").value=s.game;
-  await loadLines(s);
-  unsub=onSnapshot(query(collection(db,"messages"),orderBy("ts","desc"),limit(1)),q=>{
-   const d=q.docs[0]?.data();$("msg").textContent=d?"Dispečink: "+d.text:""});
-  $("login").hidden=true;$("main").hidden=false;
- }catch(e){alert(e.message)}
-}
-async function loadLines(s){
- lines=await all(query(collection(db,"lines"),where("game","==",$("game").value)));
- opts($("line"),lines,l=>`${l.line} → ${l.stops.at(-1)?.n}`);
- if(lines.some(l=>l.id===s?.line))$("line").value=s.line;
- pickLine(s?.line===$("line").value?s:null);
-}
-function pickLine(s){
- line=lines.find(l=>l.id===$("line").value);
- opts($("trip"),line?.deps||[],t=>`Spoj ${line.deps.indexOf(t)+1}, odj. ${t}`);
- $("trip").value=s?.trip??0;i=s?.i??0;last=s?.last??0;draw();save();
-}
-function save(){
- if(me&&line)setDoc(doc(db,"shifts",me.id),{game:$("game").value,line:line.id,trip:$("trip").value,i,last,mode,vehicle:$("veh").value,name:me.name,ts:Date.now()}).catch(e=>$("msg").textContent=e.message);
-}
-const plan=k=>min(line.deps[$("trip").value])+line.stops[k].off;
-function draw(){
- const st=line?.stops||[],s=st[i];
- $("cur").textContent=s?.n??"Žádná linka";
- $("next").textContent=st[i+1]?.n??"Konečná";
- $("dir").textContent=s?`Směr ${st.at(-1).n}, kurz ${+$("trip").value+1}`:"";
- $("dep").textContent=s&&line.deps.length?hm(plan(i)):"--:--";
- $("stops").innerHTML=st.map((x,k)=>`<div class="${k===i?"now":""}"><span>${esc(x.n)}</span><span>${line.deps.length?hm(plan(k)):""}</span></div>`).join("");
- $("to").innerHTML=st.slice(i+1).map((x,k)=>`<option value="${i+1+k}">do: ${esc(x.n)}</option>`).join("");
- fare();tick();
-}
-function diff(){const n=new Date;let d=n.getHours()*60+n.getMinutes()-plan(i);return d>720?d-1440:d<-720?d+1440:d}
-function tick(){
- $("clock").textContent=new Date().toLocaleString("cs-CZ");
- if(!line?.deps.length||!line.stops[i])return;
- const d=diff()>0?diff():last,el=$("delay");
- el.textContent=(d>0?"+":"")+d+" min";el.style.color=d>2?"#ff4d4d":d<0?"#5cc8ff":"#2fd37a";
- $("state").textContent=d>2?"Zpoždění":d<0?"Náskok":"Včas";
-}
-function fare(){
- const st=line?.stops||[],to=st[$("to").value];
- let p=$("kind").value==="single"?+tariff.single||0:Math.abs((to?.km??0)-(st[i]?.km??0))*(+tariff.perKm||0);
- const d=tariff[$("disc").value];
- if(d)p=d.type==="%"?p*(1-d.value/100):p-d.value;
- price=Math.max(0,Math.round(p));$("price").textContent=price+" Kč";
-}
-async function sell(){
- const t={line:line?.line||"",from:line?.stops[i]?.n||"",to:line?.stops[$("to").value]?.n||"",disc:$("disc").selectedOptions[0].text,price,driver:me.id,ts:Date.now()};
- try{
-  const r=await addDoc(collection(db,"tickets"),t),c=tariff;
-  $("dbody").innerHTML=`<div id="ticket" style="color:${esc(c.fg||"#000")};background-color:${esc(c.bg||"#fff")};text-align:${esc(c.align||"center")}">${c.logo?`<img src="${esc(c.logo)}">`:""}<h3>${esc(c.title||"Synergy")}</h3><p>Linka ${esc(t.line)}<br>${esc(t.from)} – ${esc(t.to)}<br>${esc(t.disc)}</p><h2>${price} Kč</h2><p>${new Date(t.ts).toLocaleString("cs-CZ")}<br>č. ${r.id.slice(0,8)}</p><small>${esc(c.footer)}</small></div>`;
-  if(c.mark)$("ticket").style.backgroundImage=`url("${c.mark}")`;
-  dlg.showModal();
- }catch(e){alert(e.message)}
-}
-$("bLogin").onclick=login;
-$("game").onchange=()=>loadLines();
-$("line").onchange=()=>pickLine();
-$("trip").onchange=()=>{i=last=0;draw();save()};
-$("kind").onchange=$("disc").onchange=$("to").onchange=fare;
-$("bGo").onclick=()=>{if(line&&i<line.stops.length-1){if(line.deps.length)last=diff();i++;draw();save()}};
-$("bPrev").onclick=()=>{if(i>0){i--;draw();save()}};
-$("bMode").onclick=()=>{mode=(mode+1)%3;$("bMode").textContent="Režim: "+modes[mode];save()};
-$("bSay").onclick=()=>{if(!line)return;const u=new SpeechSynthesisUtterance(`${line.stops[i].n}. ${line.stops[i+1]?"Příští zastávka "+line.stops[i+1].n:"Konečná zastávka, vystupte prosím."}`);u.lang="cs-CZ";speechSynthesis.speak(u)};
-$("bMap").onclick=async()=>{const m=line&&(await getDoc(doc(db,"maps",line.id))).data();if(!m)return alert("Linka nemá mapu.");$("dbody").innerHTML=`<img src="${esc(m.img)}" style="max-width:100%;max-height:70vh">`;dlg.showModal()};
-$("bSell").onclick=sell;
-$("bOut").onclick=async()=>{unsub?.();await deleteDoc(doc(db,"sessions",auth.currentUser.uid));await signOut(auth);location.reload()};
-const net=()=>$("net").textContent=navigator.onLine?"● online (Firebase)":"● offline";
-onoffline=ononline=net;net();setInterval(tick,1000);
-</script>
+      <!-- Center LCD -->
+      <div class="lcd">
+        <div class="status-bar">
+          <div class="status-group">
+            <span class="dot" id="fb-dot" title="Firebase"></span>
+            <strong id="clock">--:--:--</strong>
+            <span id="date-str" style="color:var(--muted)">--.--.----</span>
+          </div>
+          <div class="delay-pill" id="delay-pill">00:00</div>
+          <div class="status-group">
+            <span>Vůz: <strong id="veh-num">---</strong></span>
+            <span>Řidič: <strong id="drv-name">Nepřihlášen</strong></span>
+            <a class="mini-link" href="dashboard.html">ADMIN</a>
+            <a class="mini-link" href="help.html">?</a>
+            <button class="mini-link" id="btn-logout" style="display:none">ODHL.</button>
+          </div>
+        </div>
+
+        <!-- Boot Screen -->
+        <div class="screen-view active" id="view-boot">
+          <div class="boot-logo">SYNERGY OCC</div>
+          <div class="boot-log" id="boot-log">
+            Inicializace jádra Synergy OCC... OK<br/>
+            Kontrola připojení Cloud Firestore... ČEKÁM<br/>
+            Načítání datového přenosu linek a tarifů...
+          </div>
+        </div>
+
+        <!-- Driver Login Screen (ID + PIN) -->
+        <div class="screen-view" id="view-login">
+          <div class="login-card">
+            <div class="login-brand">
+              <div class="box"></div>
+              <div>SYNERGY<br/>OCC</div>
+            </div>
+            <div class="login-fields">
+              <div class="field-row">
+                <label>ID:</label>
+                <div class="field-input focused" id="inp-id" data-field="id"></div>
+              </div>
+              <div class="field-row">
+                <label>PIN:</label>
+                <div class="field-input" id="inp-pin" data-field="pin"></div>
+              </div>
+              <div class="login-msg" id="login-msg"></div>
+              <div class="login-hint">Zadejte ID a PIN pomocí modré klávesnice vpravo a potvrďte zeleným ✓.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Operating Screen -->
+        <div class="screen-view" id="view-op">
+          <div class="op-top">
+            <div class="status-group">
+              <select id="sel-game" title="Vyberte hru"></select>
+              <select id="sel-line" title="Vyberte linku/spoj"></select>
+              <span id="dir-label" style="color:var(--cyan);font-weight:700;">—</span>
+            </div>
+            <div class="pax-bar">
+              <span class="pax-pill" title="Cestující ve voze">👤 <span id="pax-in">0</span></span>
+              <span class="pax-pill" title="Vystoupilo">↘ <span id="pax-out">0</span></span>
+              <span class="pax-pill" title="Vystupuje příští">🔔 <span id="pax-next">0</span></span>
+            </div>
+          </div>
+
+          <div class="op-body">
+            <!-- Stops & Control Pane -->
+            <div class="pane">
+              <div class="pane-hdr">
+                <span>JÍZDNÍ ŘÁD / ZASTÁVKY</span>
+                <span id="cur-stop-hdr">—</span>
+              </div>
+              <div class="stop-list" id="stop-list"></div>
+              <div class="ctrl-strip">
+                <button class="ctrl-btn" id="btn-prev">◀ VZAD</button>
+                <button class="ctrl-btn" id="btn-next">VPŘED ▶</button>
+                <button class="ctrl-btn amber" id="btn-pax-in">+ Cestující</button>
+                <button class="ctrl-btn red" id="btn-storno">STORNO</button>
+              </div>
+            </div>
+
+            <!-- Ticketing & Tariff Pane -->
+            <div class="pane">
+              <div class="pane-hdr">
+                <span>ODBAVENÍ / TARIF</span>
+                <span id="tariff-mode-lbl">Jednorázová</span>
+              </div>
+              <div class="tariff-body">
+                <div class="tariff-grid" id="tariff-types">
+                  <button class="t-btn active" data-disc="none">Dospělý (0%)</button>
+                  <button class="t-btn" data-disc="d6_15">Dítě 6–15</button>
+                  <button class="t-btn" data-disc="d15_26">Student 15–26</button>
+                  <button class="t-btn" data-disc="d65">Senior 65+</button>
+                </div>
+                <div style="display:flex;gap:4px;align-items:center;font-size:0.72rem;">
+                  <span>Zóna/km:</span>
+                  <input type="number" id="inp-km" min="1" max="200" value="5" style="width:56px;background:#081018;color:#fff;border:1px solid #2e435a;border-radius:4px;padding:3px;font-weight:700;" />
+                  <button class="ctrl-btn" id="btn-mode-toggle" style="flex:1;padding:4px;">Přepnout: Zóna / Km</button>
+                </div>
+                <div class="pay-row">
+                  <button class="pay-btn" data-pay="HOTOVĚ">HOTOVĚ</button>
+                  <button class="pay-btn card" data-pay="EMV KARTA">KARTA</button>
+                  <button class="pay-btn ep" data-pay="EP">EP</button>
+                </div>
+                <div class="ticket-preview" id="ticket-preview">
+                  <img class="logo" id="tkt-logo" src="" alt="" style="display:none" />
+                  <div id="tkt-header" style="font-weight:900;">SYNERGY DP</div>
+                  <div id="tkt-route">Linka: —</div>
+                  <div id="tkt-type">Tarif: Dospělý</div>
+                  <div class="t-price" id="tkt-price">20 Kč</div>
+                  <div id="tkt-footer" style="font-size:0.62rem;color:#555;">Náhled jízdenky dle dashboard.html</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Messages / Dispatch Screen -->
+        <div class="screen-view" id="view-msg">
+          <div class="pane-hdr">
+            <span>ZPRÁVY Z DISPEČINKU (F2 / F3)</span>
+            <button class="mini-link" id="btn-back-op">Zpět do provozu</button>
+          </div>
+          <div class="msg-list" id="msg-list"></div>
+          <div style="display:flex;gap:6px;padding:6px;background:#0c141d;border-top:1px solid var(--border);">
+            <input type="text" id="inp-msg" placeholder="Napsat zprávu na dispečink..." style="flex:1;background:#060b10;color:#fff;border:1px solid #2b3f57;border-radius:4px;padding:6px 8px;" />
+            <button class="btn-force" id="btn-send-msg" style="padding:6px 14px;">Odeslat</button>
+          </div>
+        </div>
+
+        <div id="toast"></div>
+      </div>
+
+      <!-- Right Synergy Blue Keypad -->
+      <div class="keypad-col">
+        <div class="numpad" id="numpad">
+          <button class="k-btn" data-k="7">7</button>
+          <button class="k-btn" data-k="8">8</button>
+          <button class="k-btn" data-k="9">9</button>
+          <button class="k-btn" data-k="4">4</button>
+          <button class="k-btn" data-k="5">5</button>
+          <button class="k-btn" data-k="6">6</button>
+          <button class="k-btn" data-k="1">1</button>
+          <button class="k-btn" data-k="2">2</button>
+          <button class="k-btn" data-k="3">3</button>
+          <button class="k-btn sub" data-k="CLR">C</button>
+          <button class="k-btn" data-k="0">0</button>
+          <button class="k-btn sub" data-k="TAB">⇅</button>
+          <button class="k-btn esc" data-k="ESC">ESC</button>
+          <button class="k-btn ok" data-k="OK">✓</button>
+        </div>
+      </div>
+
+      <!-- Bottom Status Strip -->
+      <div class="bottom-strip">
+        <span id="status-hint">Stav: Připojování k Firebase...</span>
+        <span>Synergy OCC Web SIL v1.0 | <a href="dashboard.html">Dashboard</a> • <a href="help.html">Nápověda</a></span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js";
+    import { getAuth } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, getDoc, getDocs, addDoc, onSnapshot, query, orderBy, limit, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyByR5UlLIn7Vd_rpCHBUZ4ZiqtKVuKi-Sk",
+      authDomain: "synergyocc.firebaseapp.com",
+      projectId: "synergyocc",
+      storageBucket: "synergyocc.firebasestorage.app",
+      messagingSenderId: "633735831927",
+      appId: "1:633735831927:web:51d3c3ceb765e3a7a94172",
+      measurementId: "G-D1LSRGHEFM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    try { getAnalytics(app); } catch {}
+    getAuth(app);
+    const db = getFirestore(app);
+
+    // State
+    let activeField = "id";
+    let inputID = "";
+    let inputPIN = "";
+    let currentDriver = null;
+    let games = [];
+    let selectedGame = null;
+    let selectedLine = null;
+    let stopIndex = 0;
+    let paxIn = 0, paxOut = 0, paxNext = 0;
+    let tariffMode = "single"; // single | km
+    let selectedDisc = "none";
+    let ticketCfg = {
+      header: "SYNERGY DP",
+      accent: "#0077d6",
+      singlePrice: 20,
+      pricePerKm: 3.5,
+      d6_15: 50,
+      d15_26: 50,
+      d65: 50,
+      discType: "percent", // percent | fixed
+      logoUrl: ""
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // Landscape force button
+    $("btn-force-landscape").onclick = () => {
+      document.body.classList.add("force-landscape");
+    };
+
+    // Toast
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.style.display = "none", 2600);
+    }
+
+    // Clock & delay simulation
+    function updateClock() {
+      const now = new Date();
+      $("clock").textContent = now.toLocaleTimeString("cs-CZ");
+      $("date-str").textContent = now.toLocaleDateString("cs-CZ");
+      updateDelay();
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function updateDelay() {
+      const pill = $("delay-pill");
+      if (!selectedLine || !selectedLine.stops || !selectedLine.stops[stopIndex]) {
+        pill.textContent = "00:00";
+        pill.className = "delay-pill";
+        return;
+      }
+      const st = selectedLine.stops[stopIndex];
+      const now = new Date();
+      const [hh, mm] = (st.time || "12:00").split(":").map(Number);
+      const sched = new Date(now);
+      sched.setHours(hh || 0, mm || 0, 0, 0);
+      const diffSec = Math.round((now - sched) / 1000);
+      const sign = diffSec < 0 ? "-" : "+";
+      const abs = Math.abs(diffSec);
+      const m = String(Math.floor(abs / 60)).padStart(2, "0");
+      const s = String(abs % 60).padStart(2, "0");
+      pill.textContent = `${sign}${m}:${s}`;
+
+      pill.className = "delay-pill";
+      if (diffSec < 0) pill.classList.add("delay-early");      // předjetí = červená
+      else if (diffSec <= 60) pill.classList.add("delay-ok");   // 0-1 min = zelená
+      else if (diffSec <= 240) pill.classList.add("delay-warn");// do 4 min = žlutá
+      else pill.classList.add("delay-late");                    // 5+ min = oranžová
+    }
+
+    // Screen switching
+    function showView(name) {
+      document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
+      $("view-" + name).classList.add("active");
+    }
+
+    // Boot sequence
+    async function initApp() {
+      try {
+        // Load ticket settings
+        onSnapshot(doc(db, "settings", "tickets"), (snap) => {
+          if (snap.exists()) {
+            ticketCfg = { ...ticketCfg, ...snap.data() };
+            renderTicketPreview();
+          }
+        });
+        // Load games
+        onSnapshot(collection(db, "games"), (snap) => {
+          games = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          populateGames();
+        });
+        // Load messages
+        const mq = query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(30));
+        onSnapshot(mq, (snap) => {
+          const list = $("msg-list");
+          list.innerHTML = "";
+          snap.forEach(d => {
+            const m = d.data();
+            const div = document.createElement("div");
+            div.className = "msg-card";
+            div.innerHTML = `<strong>${m.sender || "Dispečink"}:</strong> ${m.text || ""}<small>${m.createdAt?.toDate ? m.createdAt.toDate().toLocaleString("cs-CZ") : ""}</small>`;
+            list.appendChild(div);
+          });
+        });
+
+        $("fb-dot").classList.add("on");
+        $("status-hint").textContent = "Firebase připojeno. Přihlaste se přes ID a PIN.";
+        $("boot-log").innerHTML += "<br/>Cloud Firestore... OK<br/>Spouštění přihlašovací obrazovky...";
+      } catch (e) {
+        $("fb-dot").classList.add("err");
+        $("status-hint").textContent = "Chyba připojení k Firebase.";
+      }
+      setTimeout(() => showView("login"), 1200);
+    }
+    initApp();
+
+    // Login field focus
+    function updateLoginUI() {
+      $("inp-id").textContent = inputID;
+      $("inp-pin").textContent = "*".repeat(inputPIN.length);
+      $("inp-id").classList.toggle("focused", activeField === "id");
+      $("inp-pin").classList.toggle("focused", activeField === "pin");
+    }
+    $("inp-id").onclick = () => { activeField = "id"; updateLoginUI(); };
+    $("inp-pin").onclick = () => { activeField = "pin"; updateLoginUI(); };
+
+    async function tryLogin() {
+      $("login-msg").textContent = "Ověřuji...";
+      try {
+        const snap = await getDoc(doc(db, "members", inputID.trim()));
+        if (!snap.exists()) {
+          $("login-msg").textContent = "Neplatné ID řidiče!";
+          return;
+        }
+        const m = snap.data();
+        if (String(m.pin) !== String(inputPIN.trim())) {
+          $("login-msg").textContent = "Nesprávný PIN!";
+          return;
+        }
+        currentDriver = { id: inputID.trim(), name: m.name || inputID.trim(), vehicle: m.vehicle || "7901" };
+        $("drv-name").textContent = `${currentDriver.name} (${currentDriver.id})`;
+        $("veh-num").textContent = currentDriver.vehicle;
+        $("btn-logout").style.display = "inline-block";
+        $("login-msg").textContent = "";
+        showView("op");
+        toast(`Vítejte, ${currentDriver.name}!`);
+      } catch (err) {
+        $("login-msg").textContent = "Chyba ověření: " + err.message;
+      }
+    }
+
+    $("btn-logout").onclick = () => {
+      currentDriver = null;
+      inputID = ""; inputPIN = ""; activeField = "id"; updateLoginUI();
+      $("drv-name").textContent = "Nepřihlášen";
+      $("btn-logout").style.display = "none";
+      showView("login");
+    };
+
+    // Numpad handler
+    document.querySelectorAll(".k-btn").forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.k;
+        if ($("view-login").classList.contains("active")) {
+          if (k === "ESC" || k === "CLR") {
+            if (activeField === "id") inputID = "";
+            else inputPIN = "";
+          } else if (k === "TAB") {
+            activeField = activeField === "id" ? "pin" : "id";
+          } else if (k === "OK") {
+            if (activeField === "id" && inputID) activeField = "pin";
+            else if (inputID && inputPIN) tryLogin();
+          } else {
+            if (activeField === "id" && inputID.length < 10) inputID += k;
+            if (activeField === "pin" && inputPIN.length < 8) inputPIN += k;
+          }
+          updateLoginUI();
+        } else if ($("view-op").classList.contains("active")) {
+          if (k === "ESC") showView("op");
+          else if (k === "OK") issueTicket("HOTOVĚ");
+        }
+      };
+    });
+
+    // Games & Lines
+    function populateGames() {
+      const sg = $("sel-game");
+      sg.innerHTML = games.length ? "" : '<option value="">Žádné hry</option>';
+      games.forEach((g, idx) => {
+        const o = document.createElement("option");
+        o.value = idx;
+        o.textContent = g.name || g.id;
+        sg.appendChild(o);
+      });
+      if (games.length) {
+        selectedGame = games[0];
+        populateLines();
+      }
+    }
+    $("sel-game").onchange = (e) => {
+      selectedGame = games[e.target.value];
+      populateLines();
+    };
+    function populateLines() {
+      const sl = $("sel-line");
+      const lines = (selectedGame && selectedGame.lines) ? selectedGame.lines : [];
+      sl.innerHTML = lines.length ? "" : '<option value="">Žádné linky</option>';
+      lines.forEach((l, idx) => {
+        const o = document.createElement("option");
+        o.value = idx;
+        o.textContent = `${l.code || l.name} (${l.trip || "1"})`;
+        sl.appendChild(o);
+      });
+      if (lines.length) {
+        selectedLine = lines[0];
+        stopIndex = 0;
+        renderStops();
+      } else {
+        selectedLine = null;
+        $("stop-list").innerHTML = '<div style="padding:10px;color:#8fa3b8;">Přidejte linku v dashboard.html</div>';
+      }
+    }
+    $("sel-line").onchange = (e) => {
+      const lines = selectedGame?.lines || [];
+      selectedLine = lines[e.target.value];
+      stopIndex = 0;
+      renderStops();
+    };
+
+    function renderStops() {
+      const list = $("stop-list");
+      list.innerHTML = "";
+      if (!selectedLine) return;
+      $("dir-label").textContent = selectedLine.direction || "→";
+      const stops = selectedLine.stops || [];
+      stops.forEach((st, idx) => {
+        const div = document.createElement("div");
+        div.className = "stop-item" + (idx < stopIndex ? " past" : idx === stopIndex ? " current" : idx === stopIndex + 1 ? " next" : "");
+        div.innerHTML = `<span class="stop-time">${st.time || "--:--"}</span><span>${st.name}</span><span class="stop-zone">${st.zone || ""}</span>`;
+        div.onclick = () => { stopIndex = idx; renderStops(); updateDelay(); };
+        list.appendChild(div);
+      });
+      $("cur-stop-hdr").textContent = stops[stopIndex] ? stops[stopIndex].name : "—";
+      renderTicketPreview();
+    }
+
+    $("btn-prev").onclick = () => { if (stopIndex > 0) { stopIndex--; renderStops(); updateDelay(); } };
+    $("btn-next").onclick = () => {
+      if (selectedLine?.stops && stopIndex < selectedLine.stops.length - 1) {
+        stopIndex++;
+        if (paxNext > 0) { paxOut += paxNext; paxIn = Math.max(0, paxIn - paxNext); paxNext = 0; updatePax(); }
+        renderStops();
+        updateDelay();
+      }
+    };
+    $("btn-pax-in").onclick = () => { paxIn++; updatePax(); };
+    $("btn-storno").onclick = () => toast("Poslední jízdenka stornována (demo).");
+    function updatePax() {
+      $("pax-in").textContent = paxIn;
+      $("pax-out").textContent = paxOut;
+      $("pax-next").textContent = paxNext;
+    }
+
+    // F-keys
+    document.querySelectorAll(".f-btn[data-tab]").forEach(b => {
+      b.onclick = () => {
+        if (!currentDriver) return toast("Nejprve se přihlaste!");
+        document.querySelectorAll(".f-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        showView(b.dataset.tab);
+      };
+    });
+    $("btn-back-op").onclick = () => showView("op");
+    $("btn-announce").onclick = () => {
+      const cur = selectedLine?.stops?.[stopIndex]?.name || "další zastávka";
+      toast(`🔊 Hlášení: ${cur}`);
+    };
+    $("btn-saver").onclick = () => {
+      document.body.style.filter = document.body.style.filter ? "" : "brightness(0.55)";
+    };
+    $("btn-print-jr").onclick = () => toast("🖨 Tisk jízdního řádu spoje...");
+    $("btn-delay-slip").onclick = () => toast("🖨 Tisk zpožděnky pro cestujícího...");
+
+    // Dispatch message send
+    $("btn-send-msg").onclick = async () => {
+      const txt = $("inp-msg").value.trim();
+      if (!txt) return;
+      try {
+        await addDoc(collection(db, "messages"), {
+          sender: currentDriver ? `${currentDriver.name} (${currentDriver.id})` : "Vůz",
+          text: txt,
+          createdAt: serverTimestamp()
+        });
+        $("inp-msg").value = "";
+        toast("Zpráva odeslána na dispečink.");
+      } catch (e) { toast("Chyba odeslání: " + e.message); }
+    };
+
+    // Tariff & Ticketing
+    document.querySelectorAll("#tariff-types .t-btn").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll("#tariff-types .t-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        selectedDisc = b.dataset.disc;
+        renderTicketPreview();
+      };
+    });
+    $("btn-mode-toggle").onclick = () => {
+      tariffMode = tariffMode === "single" ? "km" : "single";
+      $("tariff-mode-lbl").textContent = tariffMode === "single" ? "Jednorázová" : "Dle km";
+      renderTicketPreview();
+    };
+    $("inp-km").oninput = renderTicketPreview;
+
+    function calcPrice() {
+      const km = Math.max(1, Number($("inp-km").value) || 1);
+      let base = tariffMode === "single" ? Number(ticketCfg.singlePrice || 20) : km * Number(ticketCfg.pricePerKm || 3.5);
+      if (selectedDisc !== "none") {
+        const dVal = Number(ticketCfg[selectedDisc] || 0);
+        if (ticketCfg.discType === "fixed") base = Math.max(0, base - dVal);
+        else base = base * (1 - dVal / 100);
+      }
+      return Math.round(base);
+    }
+
+    function renderTicketPreview() {
+      const p = calcPrice();
+      $("tkt-header").textContent = ticketCfg.header || "SYNERGY DP";
+      $("ticket-preview").style.borderTopColor = ticketCfg.accent || "#0077d6";
+      $("tkt-route").textContent = `Linka: ${selectedLine?.code || "—"} • ${selectedLine?.stops?.[stopIndex]?.name || "—"}`;
+      const labels = { none: "Dospělý", d6_15: "Dítě 6–15", d15_26: "Student 15–26", d65: "Senior 65+" };
+      $("tkt-type").textContent = `Tarif: ${labels[selectedDisc]} (${tariffMode === "single" ? "Jednorázová" : $("inp-km").value + " km"})`;
+      $("tkt-price").textContent = `${p} Kč`;
+      if (ticketCfg.logoUrl) {
+        $("tkt-logo").src = ticketCfg.logoUrl;
+        $("tkt-logo").style.display = "block";
+      } else {
+        $("tkt-logo").style.display = "none";
+      }
+    }
+
+    async function issueTicket(method) {
+      if (!currentDriver) return;
+      const price = calcPrice();
+      try {
+        await addDoc(collection(db, "tickets"), {
+          driverId: currentDriver.id,
+          game: selectedGame?.name || "",
+          line: selectedLine?.code || "",
+          stop: selectedLine?.stops?.[stopIndex]?.name || "",
+          tariff: selectedDisc,
+          mode: tariffMode,
+          km: Number($("inp-km").value) || 0,
+          price,
+          method,
+          createdAt: serverTimestamp()
+        });
+        paxIn++; updatePax();
+        toast(`🖨 Jízdenka ${price} Kč (${method}) vystavena.`);
+      } catch (e) { toast("Chyba uložení jízdenky: " + e.message); }
+    }
+    document.querySelectorAll(".pay-btn").forEach(b => {
+      b.onclick = () => issueTicket(b.dataset.pay);
+    });
+  </script>
 </body>
 </html>
