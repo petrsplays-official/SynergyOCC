@@ -1,0 +1,85 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synergy OCC – dispečink</title><link rel="stylesheet" href="styles.css">
+<style>body{padding:10px;max-width:900px;margin:auto}textarea{width:100%;height:140px}</style>
+<body><h1>Synergy OCC dispečink</h1><div class="row"><a href="index.html">Terminál</a><a href="help.html">Manuál</a></div>
+<div id="login" class="box row"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Heslo"><button id="in">Přihlásit</button></div>
+<div id="app" hidden><div class="row"><b id="role"></b><button class="alt" id="out">Odhlásit</button></div>
+<div class="box"><h2>Hry</h2><div class="row"><select id="game"></select><input id="gn" placeholder="Název hry"><input id="gd" placeholder="Popis"><button id="gadd">Přidat</button><button class="alt" id="gsave">Upravit vybranou</button><button class="bad f" id="gdel">Smazat</button></div>
+<div class="row"><select id="line"></select><input id="ln" placeholder="Číslo linky"><button class="bad" id="ldel">Smazat linku</button></div>
+<p>Zastávky, každá na řádek: Název;minuta od výchozí;km</p><textarea id="st"></textarea>
+<div class="row">Mapa nebo jízdní řád (PNG/PDF) <input type="file" id="map" accept="image/png,image/jpeg,application/pdf"></div><img id="mapimg" style="max-width:100%">
+<p>Odjezdy (spoje) oddělené čárkou</p><textarea id="dp" style="height:60px"></textarea>
+<div class="row">Od <input type="time" id="from" value="05:00">do <input type="time" id="till" value="22:00">po <input type="number" id="iv" value="10" min="1" style="width:80px">min <button class="alt" id="gen">Vygenerovat / přepsat interval</button></div><button id="lsave">Uložit linku</button></div>
+<div class="box"><h2>Zprávy a provoz</h2><div class="row"><input id="mt" placeholder="ID řidiče nebo all" value="all"><input id="mx" placeholder="Text pokynu"><button id="msend">Odeslat</button></div><div id="live"></div></div>
+<div class="box f"><h2>Jízdenky</h2><div class="row"><input id="company" placeholder="Dopravce"><input id="header" placeholder="Záhlaví"><input id="footer" placeholder="Patička">Barva <input id="color" type="color" value="#005bbb"></div>
+<div class="row">Logo <input type="file" id="logo" accept="image/*">Pozadí <input type="file" id="bg" accept="image/*"></div>
+<div class="row">Kč/km <input id="km" type="number" style="width:80px">Jednorázová <input id="single" type="number" style="width:80px"></div><div id="discs"></div><div id="tprev"></div><button id="tsave">Uložit jízdenky</button></div>
+<div class="box"><h2>Members</h2><div class="row f"><input id="mi" placeholder="ID"><input id="mn" placeholder="Jméno"><input id="mp" type="password" placeholder="PIN (prázdný = beze změny)"><select id="ma"><option value="1">aktivní</option><option value="">blokovaný</option></select><button id="msave">Uložit člena</button></div><div id="members"></div></div>
+<div class="box f"><h2>Collaborators</h2><div class="row"><input id="ce" type="email" placeholder="E-mail"><input id="cp" type="password" placeholder="Heslo (min. 6)"><button id="cadd">Vytvořit účet</button></div><div id="collabs"></div></div></div>
+<script type="module">
+import * as F from "./firebase-init.js";
+const {$,esc}=F,{auth,db}=F.start();
+const d=(...p)=>F.doc(db,...p),c=(...p)=>F.collection(db,...p);
+let founder,games=[],lines=[],members=[],imgs={},map="",subs=[];
+const run=f=>async e=>{try{await f(e)}catch(x){alert("Chyba: "+(x.code||x.message))}};
+const on=(id,f)=>$(id).onclick=run(f);
+const all=async(...p)=>(await F.getDocs(c(...p))).docs.map(x=>({id:x.id,...x.data()}));
+on("#in",()=>F.signInWithEmailAndPassword(auth,$("#em").value,$("#pw").value));
+on("#out",()=>F.signOut(auth));
+F.onAuthStateChanged(auth,run(async u=>{
+ subs.forEach(f=>f());subs=[];$("#app").hidden=true;$("#login").hidden=false;if(!u)return;
+ founder=u.email===F.FOUNDER;
+ if(!founder&&!(await F.getDoc(d("collaborators",u.uid))).exists()){await F.signOut(auth);return alert("Účet nemá přístup.")}
+ $("#app").hidden=false;$("#login").hidden=true;$("#role").textContent=(founder?"FOUNDER ":"COLLABORATOR ")+u.email;
+ document.querySelectorAll(".f").forEach(e=>e.hidden=!founder);
+ await loadGames();await loadMembers();if(founder){await loadTickets();await loadCollabs()}
+ subs.push(F.onSnapshot(c("active"),q=>$("#live").innerHTML=q.docs.map(x=>{const a=x.data();return `<div>Řidič ${esc(x.id)}: ${esc(a.game)}, spoj ${esc(a.dep)}, zastávka č. ${a.idx+1}</div>`}).join("")||"Nikdo není ve směně."));
+}));
+const opts=(a,k,first)=>(first?`<option value="">${first}</option>`:"")+a.map(x=>`<option value="${x.id}">${esc(x[k])}</option>`).join("");
+async function loadGames(sel){games=await all("games");$("#game").innerHTML=opts(games,"name","Vyber hru");$("#game").value=sel||"";await loadLines()}
+async function loadLines(sel){const g=$("#game").value,x=games.find(x=>x.id===g);$("#gn").value=x?.name||"";$("#gd").value=x?.desc||"";
+ lines=g?await all("games",g,"lines"):[];$("#line").innerHTML=opts(lines,"number","Nová linka");$("#line").value=sel||"";show()}
+function show(){const l=lines.find(x=>x.id===$("#line").value);$("#ln").value=l?.number||"";$("#st").value=l?.stops.map(s=>`${s.name};${s.min};${s.km}`).join("\n")||"";$("#dp").value=l?.departures.join(", ")||"";map=l?.map||"";$("#mapimg").src=map;$("#mapimg").hidden=!map}
+$("#game").onchange=run(()=>loadLines());$("#line").onchange=show;
+const need=v=>{if(!v)throw new Error("Vyplň nebo vyber povinné pole");return v};
+on("#gadd",async()=>{const r=await F.addDoc(c("games"),{name:need($("#gn").value),desc:$("#gd").value});await loadGames(r.id)});
+on("#gsave",async()=>{const g=need($("#game").value);await F.setDoc(d("games",g),{name:need($("#gn").value),desc:$("#gd").value});await loadGames(g)});
+on("#gdel",async()=>{const g=need($("#game").value);if(!confirm("Smazat hru i s linkami?"))return;for(const l of lines)await F.deleteDoc(d("games",g,"lines",l.id));await F.deleteDoc(d("games",g));await loadGames()});
+on("#lsave",async()=>{const g=need($("#game").value);
+ const stops=$("#st").value.split("\n").filter(x=>x.trim()).map(r=>{const[n,m,k]=r.split(";");return{name:n.trim(),min:+m||0,km:+String(k||0).replace(",",".")||0}});
+ const departures=$("#dp").value.split(",").map(x=>x.trim()).filter(Boolean);
+ if(stops.length<2||departures.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))throw new Error("Aspoň 2 zastávky, odjezdy ve tvaru HH:MM");
+ const ref=$("#line").value?d("games",g,"lines",$("#line").value):F.doc(c("games",g,"lines"));
+ await F.setDoc(ref,{number:need($("#ln").value),stops,departures,map});await loadLines(ref.id);alert("Uloženo")});
+on("#ldel",async()=>{const g=need($("#game").value),l=need($("#line").value);if(confirm("Smazat linku?")){await F.deleteDoc(d("games",g,"lines",l));await loadLines()}});
+$("#gen").onclick=()=>{const m=t=>{const[h,n]=t.split(":");return h*60+ +n},step=+$("#iv").value,a=m($("#from").value);let b=m($("#till").value);if(!(step>=1))return;if(b<a)b+=1440;
+ const r=[];for(let t=a;t<=b;t+=step)r.push(String(Math.floor(t/60)%24).padStart(2,"0")+":"+String(t%60).padStart(2,"0"));$("#dp").value=r.join(", ")};
+function shrink(src,w,type="image/jpeg"){const k=Math.min(1,w/src.width),cv=document.createElement("canvas");cv.width=src.width*k;cv.height=src.height*k;cv.getContext("2d").drawImage(src,0,0,cv.width,cv.height);const u=cv.toDataURL(type,.7);if(u.length>300000)throw new Error("Obrázek je příliš velký, zmenši ho");return u}
+$("#map").onchange=run(async e=>{const f=e.target.files[0];if(!f)return;
+ if(f.type==="application/pdf"){
+  const P=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");P.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+  const page=await(await P.getDocument({data:await f.arrayBuffer()}).promise).getPage(1),v=page.getViewport({scale:1.5}),cv=document.createElement("canvas");cv.width=v.width;cv.height=v.height;
+  await page.render({canvasContext:cv.getContext("2d"),viewport:v}).promise;map=shrink(cv,1000);
+  const text=(await page.getTextContent()).items.map(i=>i.str.trim()).filter(Boolean);
+  if(text.length&&confirm("Vložit text z PDF do seznamu zastávek k ruční úpravě?"))$("#st").value=text.join("\n");
+ }else map=shrink(await createImageBitmap(f),1000);
+ $("#mapimg").src=map;$("#mapimg").hidden=false});
+on("#msend",async()=>{await F.addDoc(c("messages"),{to:need($("#mt").value.trim()),text:need($("#mx").value),at:Date.now()});$("#mx").value=""});
+const K=["6-15","15-26","65+"],F5=["company","header","footer","color","km","single"];
+function ticket(){const s={...imgs};F5.forEach(k=>s[k]=$("#"+k).value);s.km=+s.km;s.single=+s.single;s.discounts={};
+ K.forEach((k,i)=>s.discounts[k]={on:$("#on"+i).checked,v:+$("#v"+i).value,type:$("#t"+i).value});return s}
+const tprev=()=>$("#tprev").innerHTML=F.ticketHTML(ticket());
+async function loadTickets(){const s=(await F.getDoc(d("settings","tickets"))).data()||{};imgs={logo:s.logo||"",bg:s.bg||""};F5.forEach(k=>{if(s[k]!=null)$("#"+k).value=s[k]});
+ $("#discs").innerHTML=K.map((k,i)=>{const z=s.discounts?.[k]||{v:50,type:"%",on:true};return `<div class="row"><label><input type="checkbox" id="on${i}" ${z.on?"checked":""}> ${k}</label><input id="v${i}" type="number" value="${+z.v}" style="width:80px"><select id="t${i}"><option>%</option><option ${z.type==="Kč"?"selected":""}>Kč</option></select></div>`}).join("");
+ [...F5,...K.flatMap((_,i)=>["on"+i,"v"+i,"t"+i])].forEach(k=>$("#"+k).oninput=tprev);tprev()}
+for(const k of ["logo","bg"])$("#"+k).onchange=run(async e=>{if(e.target.files[0]){imgs[k]=shrink(await createImageBitmap(e.target.files[0]),k==="logo"?200:600,k==="logo"?"image/png":"image/jpeg");tprev()}});
+on("#tsave",async()=>{await F.setDoc(d("settings","tickets"),ticket());alert("Uloženo")});
+async function loadMembers(){members=await all("members");$("#members").innerHTML=members.map(m=>`<div class="row">${esc(m.id)} ${esc(m.name)} (${m.active?"aktivní":"blokovaný"})${founder?`<button class="alt" data-e="${esc(m.id)}">Upravit</button><button class="bad" data-x="${esc(m.id)}">Smazat</button>`:""}</div>`).join("")}
+$("#members").onclick=run(async e=>{const{e:ed,x}=e.target.dataset;if(ed){const m=members.find(m=>m.id===ed);$("#mi").value=m.id;$("#mn").value=m.name;$("#ma").value=m.active?"1":"";$("#mp").value=""}
+ if(x&&confirm("Smazat člena?")){await F.deleteDoc(d("members",x));await loadMembers()}});
+on("#msave",async()=>{const id=need($("#mi").value.trim()),pin=$("#mp").value,old=members.find(m=>m.id===id);
+ if(id==="all"||id.includes("/"))throw new Error("Neplatné ID");if(pin&&!/^\d{6,12}$/.test(pin))throw new Error("PIN musí mít 6–12 číslic");
+ await F.setDoc(d("members",id),{name:need($("#mn").value),active:!!$("#ma").value,pinHash:pin?await F.hash(id,pin):need(old?.pinHash)});$("#mp").value="";await loadMembers()});
+async function loadCollabs(){$("#collabs").innerHTML=(await all("collaborators")).map(x=>`<div class="row">${esc(x.email)}<button class="bad" data-x="${x.id}">Odebrat přístup</button></div>`).join("")}
+on("#cadd",async()=>{const x=F.start("new"+Date.now()),email=$("#ce").value.trim();const u=(await F.createUserWithEmailAndPassword(x.auth,email,$("#cp").value)).user;await F.signOut(x.auth);await F.setDoc(d("collaborators",u.uid),{email});$("#cp").value="";await loadCollabs()});
+$("#collabs").onclick=run(async e=>{const x=e.target.dataset.x;if(x&&confirm("Odebrat přístup?")){await F.deleteDoc(d("collaborators",x));await loadCollabs()}});
+</script></body></html>
