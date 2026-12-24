@@ -1,57 +1,87 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="cs">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Synergy OCC – nápověda</title>
-<style>
-body{margin:0 auto;max-width:720px;padding:14px;background:#0a1420;color:#eef4fa;font:17px/1.5 "Barlow Condensed","Arial Narrow",sans-serif}
-h1,h2{color:#ffb000}a{color:#9cc8ff}pre{background:#132337;padding:10px;overflow:auto}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synergy OCC – Nápověda a dokumentace</title>
+  <style>
+    :root {
+      --bg: #0b1017; --card: #121a24; --accent: #0077d6;
+      --cyan: #2de2e6; --text: #eef4fa; --muted: #93a7bc; --border: #253447;
+    }
+    body {
+      margin: 0; font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(90deg, #09355c, var(--accent));
+      padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid var(--cyan);
+    }
+    header a { color: #fff; text-decoration: none; font-weight: 700; margin-left: 12px; }
+    main { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    section {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px; margin-bottom: 16px;
+    }
+    h2 { margin-top: 0; color: var(--cyan); font-size: 1.15rem; }
+    code { background: #080c12; padding: 2px 6px; border-radius: 4px; color: #ffd970; }
+    ul { padding-left: 20px; }
+  </style>
 </head>
 <body>
-<h1>Nápověda Synergy OCC</h1>
-<p><a href="index.html">Terminál</a> <a href="dashboard.html">Dispečink</a></p>
-<h2>Terminál řidiče</h2>
-<p>Otočte mobil na šířku (na PC lze náhled vynutit tlačítkem). Zadejte ID, PIN a číslo vozu. Vyberte hru, linku a spoj. „Odjezd ze zastávky“ posune linku dál a zaznamená zpoždění (+) nebo náskok (−). K dispozici je hlasové hlášení, režim jízdy, mapa, zprávy dispečinku a prodej jízdenek. Na konci směny se odhlaste.</p>
-<h2>Přihlášení do dispečinku</h2>
-<p>Používá se Google účet. FOUNDER (petrsplays@gmail.com) má všechna práva včetně Members a Collaborators. Collaborator má jen přidělené oblasti (hry, jízdenky), může posílat zprávy a vidí směny. Ostatní účty jsou odhlášeny.</p>
-<h2>Linky, mapy a intervaly</h2>
-<p>Vytvořte hru, pak linku. Zastávky pište ve tvaru <code>název;minuty;km</code>. Každý směr zadejte jako samostatnou linku. Z PNG se uloží jen náhled mapy, zastávky opíšete ručně. Z PDF se načte první strana a její text lze vložit jako zastávky (zkontrolujte minuty a km). Pro intervaly zadejte první a poslední odjezd a interval, například 10 minut, klikněte na „Vygenerovat spoje“ a uložte. Seznam odjezdů se přepíše.</p>
-<h2>Jízdenky</h2>
-<p>Nastavte záhlaví, zápatí, barvy, zarovnání, logo, vodoznak, cenu za km, jednorázové jízdné a slevy 6–15, 15–26 a 65+ v procentech nebo Kč.</p>
-<h2>Members</h2>
-<p>Jen FOUNDER. ID tvoří písmena, číslice, pomlčka nebo podtržítko. PIN má aspoň 6 číslic. PIN je vidět pouze FOUNDERovi.</p>
-<h2>Databáze Firestore</h2>
-<pre>games/{id}: name
-lines/{id}: game, line, stops[{n,off,km}], deps[]
-maps/{lineId}: img
-settings/tariff: vzhled, ceny, slevy
-members/{SHA-256 "ID:PIN"}: name, id, pin
-sessions/{uid}: key
-collaborators/{email}: games, tariff
-messages/{id}: text, ts
-shifts/{memberId}: stav směny
-tickets/{id}: linka, úsek, sleva, cena, řidič, ts</pre>
-<h2>Nasazení</h2>
-<ol>
-<li>Ve Firebase Console vytvořte projekt, webovou aplikaci a Firestore. Konfiguraci vložte do index.html i dashboard.html.</li>
-<li>Authentication → Sign-in method: zapněte Google a Anonymous.</li>
-<li>Authentication → Settings → Authorized domains: přidejte <code>uzivatel.github.io</code>.</li>
-<li>Pravidla nahrajte přes CLI (soubor firestore.rules je ve složce):</li>
-</ol>
-<pre>npm i -g firebase-tools
-firebase login
-echo '{"firestore":{"rules":"firestore.rules"}}' &gt; firebase.json
-firebase deploy --only firestore:rules --project ID_PROJEKTU</pre>
-<p>Soubory nahrajte na GitHub a v Settings → Pages zvolte větev main:</p>
-<pre>git init
-git add index.html dashboard.html help.html
-git commit -m "Synergy OCC"
-git branch -M main
-git remote add origin https://github.com/UZIVATEL/REPO.git
-git push -u origin main</pre>
-<p>Když prohlížeč blokuje přihlašovací okno, povolte vyskakovací okna. Záložní přesměrování nemusí na GitHub Pages fungovat, protože prohlížeče blokují úložiště třetích stran.</p>
-<p>Omezení: kdokoli může PINy zkoušet hádat, proto volte dlouhé PINy a případně zapněte App Check. Cena jízdenky se počítá v prohlížeči.</p>
+  <header>
+    <strong>Synergy OCC • Nápověda</strong>
+    <nav>
+      <a href="index.html">Terminál</a>
+      <a href="dashboard.html">Dashboard</a>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>1. Používání terminálu (index.html)</h2>
+      <ul>
+        <li>Na mobilu otočte telefon <strong>na šířku (landscape)</strong>. Na PC lze použít tlačítko <em>Vynutit landscape náhled</em>.</li>
+        <li>Přihlášení probíhá pomocí <strong>ID řidiče</strong> a <strong>PINu</strong> přes modrou numerickou klávesnici vpravo (potvrzení zeleným <code>✓</code>).</li>
+        <li>Barevné indikátory času: <strong>červená</strong> = předjetí (náskok), <strong>zelená</strong> = 0–1 min zpoždění, <strong>žlutá</strong> = do 4 min, <strong>oranžová</strong> = 5+ min.</li>
+        <li>Klávesy <code>F1–F7</code> vlevo přepínají provoz, dispečink, zprávy, hlášení, spořič/jas a tisk.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. Přihlášení do administrace (dashboard.html)</h2>
+      <ul>
+        <li><strong>FOUNDER</strong> (<code>petrsplays@gmail.com</code>) má neomezený přístup včetně správy <em>Members</em> a <em>Collaborators</em>.</li>
+        <li><strong>Collaborators</strong> jsou uživatelé s e-mailem zapsaným v kolekci <code>collaborators</code>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Hry, PDF/PNG a intervaly</h2>
+      <ul>
+        <li>V sekci <strong>Hry</strong> lze nahrát PNG nebo PDF soubor (zpracovává se přímo v prohlížeči přes PDF.js).</li>
+        <li>Zadejte zastávky ve formátu <code>Název;MinutaOdStartu;Zóna</code>, počáteční čas a interval (např. <code>10</code> min) – systém automaticky vygeneruje zvolený počet spojů.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Jízdenky, tarify a slevy</h2>
+      <ul>
+        <li>V sekci <strong>Jízdenky</strong> nastavíte záhlaví, barvu, logo, jednorázové jízdné, cenu za km a slevy <strong>6–15</strong>, <strong>15–26</strong> a <strong>65+</strong> (procentuální nebo pevné).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Struktura Firestore databáze</h2>
+      <ul>
+        <li><code>games</code> – hry, linky, spoje a zastávky</li>
+        <li><code>members/{id}</code> – řidiči (<code>name</code>, <code>pin</code>, <code>vehicle</code>)</li>
+        <li><code>collaborators/{email}</code> – povolení Google spolupracovníci</li>
+        <li><code>settings/tickets</code> – vzhled jízdenky, ceny a slevy</li>
+        <li><code>messages</code> – zprávy z dispečinku a vozidel</li>
+        <li><code>tickets</code> – historie prodaných jízdenek</li>
+      </ul>
+    </section>
+  </main>
 </body>
 </html>
